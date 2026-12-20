@@ -2,7 +2,7 @@
    de l'appareil) pour qu'elle s'ouvre sans réseau. Ne fonctionne qu'en https ou sur localhost.
    Changer VERSION à chaque mise en ligne. Les caches de l'autre application (Musique du match),
    qui partage la même adresse github.io, ne sont jamais touchés : seuls ceux qui commencent par « kraken- ». */
-var VERSION = "kraken-1.1";
+var VERSION = "kraken-1.2";
 var COQUE = ["./", "index.html", "style.css", "app.js", "logo-kraken.png",
              "polices/BarlowCondensed-700.woff2", "polices/BarlowCondensed-800.woff2",
              "manifest.webmanifest", "icones/icone-180.png", "icones/icone-192.png", "icones/icone-512.png"];

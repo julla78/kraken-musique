@@ -7,7 +7,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.1";
+var VERSION_APP="kraken-1.2";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -19,11 +19,11 @@ var COULEURS={                 // mêmes couleurs par étape que « Musique du m
   victoire:["#B0307A","#FF9CCB"], defaite:["#B0307A","#FF9CCB"], fin:["#B0307A","#FF9CCB"], jeu:["#1B7A45","#6FE0A0"]
 };
 
-/* Les 26 boutons. « fichier » = nom attendu du mp3 (le numéro devant est facultatif, .mp3 ou .m4a).
+/* Les 28 boutons. « fichier » = nom attendu du mp3 (le numéro devant est facultatif, .mp3 ou .m4a).
    rang = ligne de la page. */
 var BOUTONS=[
   {id:"entree-public",  rang:1, label:"ENTRÉE",   petit:"PUBLIC",     picto:"crowd",  couleur:"public"},
-  {id:"quart-temps-1",  rang:1, label:"QT 1",     petit:"DÉBUT",      picto:"clock",  couleur:"qt"},
+  {id:"quart-temps-1",  rang:1, label:"JOUEURS",  petit:"AVANT QT 1", picto:"crowd", couleur:"qt"},
   {id:"quart-temps-2",  rang:1, label:"QT 2",     petit:"DÉBUT",      picto:"clock",  couleur:"qt"},
   {id:"quart-temps-3",  rang:1, label:"QT 3",     petit:"DÉBUT",      picto:"clock",  couleur:"qt"},
   {id:"quart-temps-4",  rang:1, label:"QT 4",     petit:"DÉBUT",      picto:"clock",  couleur:"qt"},
@@ -47,7 +47,9 @@ var BOUTONS=[
   {id:"defaite",        rang:6, label:"DÉFAITE",  petit:"FIN",        picto:"down",   couleur:"defaite"},
   {id:"sortie-public",  rang:6, label:"SORTIE",   petit:"PUBLIC",     picto:"exit",   couleur:"public"},
   {id:"attaque",        rang:7, pos:2, label:"ATTAQUE",  petit:"ON ATTAQUE", picto:"hoop",    couleur:"jeu"},
-  {id:"defense",        rang:7, pos:3, label:"DÉFENSE",  petit:"ON DÉFEND",  picto:"defense", couleur:"jeu"}
+  {id:"defense",        rang:7, pos:3, label:"DÉFENSE",  petit:"ON DÉFEND",  picto:"defense", couleur:"jeu"},
+  {id:"lets-go",        rang:6, pos:-2, label:"LET'S GO", petit:"AMBIANCE",   picto:"horn",   couleur:"ambiance"},
+  {id:"cinq-fautes",       rang:6, pos:-1, label:"5 FAUTES", petit:"ADVERSAIRE", picto:"exit",   couleur:"ambiance"}
 ];
 BOUTONS.forEach(function(x,i){x.num=(i<9?"0":"")+(i+1); x.fichier=x.num+"-"+x.id+".mp3"; x.etat="absent";});
 
