@@ -7,7 +7,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.4";
+var VERSION_APP="kraken-1.4.1";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -105,7 +105,6 @@ var ICON={
   lire:svg(64,'<path d="M18 10 54 32 18 54z" fill="currentColor" stroke="none"/>'),
   pause:svg(64,PICTO.pause),
   suiv:svg(64,'<path d="M10 12 40 32 10 52z" fill="currentColor" stroke="none"/><path d="M49 13v38" stroke-width="8"/>'),
-  stop:svg(64,'<rect x="12" y="12" width="40" height="40" rx="6" fill="currentColor" stroke="none"/>'),
   prec:svg(64,'<path d="M54 12 24 32 54 52z" fill="currentColor" stroke="none"/><path d="M15 13v38" stroke-width="8"/>'),
   imp:svg(64,'<path d="M32 8v30" stroke-width="6"/><path d="M19 27 32 40 45 27" stroke-width="6"/><path d="M10 46v8h44v-8" stroke-width="6"/>')
 };
@@ -407,8 +406,8 @@ function render(){
   $(".encours").classList.toggle("vide",!a);
   $(".encours b").textContent=a?a.pistes[a.idx].titre:"Touche un bouton";
   $(".encours small").textContent=!a?"":n>1?(a.idx+1)+" / "+n+" · puis "+(a.idx+1<n?a.pistes[a.idx+1].titre:boucle(a)?a.pistes[0].titre:"fin"):boucle(a)?"Recommence tout seul":"S'arrête à la fin";
-  $(".prec").hidden=$(".suiv").hidden=n<2;
-  $(".stop").hidden=!a; temps();
+  $(".prec").hidden=$(".suiv").hidden=!a; $(".suiv").classList.toggle("absent",n<2);   // sa place reste, pour que DÉBUT ne bouge pas
+  temps();
   Array.prototype.forEach.call(track.children,function(i,k){i.classList.toggle("f",k<S.vol);});
   track.setAttribute("aria-valuenow",S.vol);
 }
@@ -431,18 +430,17 @@ function play(x,el){
   if(!pret(x)){if(el)wiggle(el);return;}
   if(S.active===x){
     if(Date.now()-partiA<500)return;              // double appui involontaire
-    lancer(x,x.idx);partiA=Date.now();return;     // retoucher le bouton : le morceau en cours repart à son début
+    quiet();render();return;
   }
   if(!lancer(x,0)){if(el)wiggle(el);return;}
   partiA=Date.now();
 }
-function sauter(d){                                 // morceau suivant ou précédent, dans le bouton qui joue
+function sauter(d){                                 // morceau suivant, dans le bouton qui joue
   var x=S.active; if(!x||x.pistes.length<2)return;
   lancer(x,(x.idx+d+x.pistes.length)%x.pistes.length);
 }
 $(".suiv").addEventListener("click",function(){sauter(1);});
-$(".stop").addEventListener("click",function(){quiet();render();if(!sheet.hidden)dessinerReglages();});
-$(".prec").addEventListener("click",function(){sauter(-1);});
+$(".prec").addEventListener("click",function(){var x=S.active; if(x)lancer(x,x.idx);});      // le morceau en cours, à son début
 Lecteur.onFin=function(x){
   if(S.active!==x)return;
   if(x.idx+1<x.pistes.length) lancer(x,x.idx+1);
@@ -673,7 +671,7 @@ $$(".close").forEach(function(b){b.addEventListener("click",function(){sheet.hid
 $(".vbas").innerHTML=svg(64,SPK);
 $(".vhaut").innerHTML=svg(64,SPK+'<path d="M40 22q8 10 0 20M48 14q14 18 0 36" stroke-width="5"/>');
 $(".goico").innerHTML=ICON.go; $(".toutico").innerHTML=ICON.lire;
-$$(".suiv,.tsuiv").forEach(function(b){b.insertAdjacentHTML("beforeend",ICON.suiv);}); $$(".prec,.tprec").forEach(function(b){b.innerHTML=ICON.prec;}); $(".impico").innerHTML=ICON.imp; $(".stop").insertAdjacentHTML("afterbegin",ICON.stop);
+$$(".suiv,.tsuiv").forEach(function(b){b.insertAdjacentHTML("beforeend",ICON.suiv);}); $$(".prec,.tprec").forEach(function(b){b.insertAdjacentHTML("afterbegin",ICON.prec);}); $(".impico").innerHTML=ICON.imp;
 lirePrefs(); dessiner(); render(); accueil("");
 
 /* Première ouverture après la version 1.2 : chaque son déjà présent devient le premier morceau de son bouton,

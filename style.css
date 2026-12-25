@@ -141,12 +141,11 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 .encours small{display:block;font-size:14px;color:#B7CCF7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .encours.vide b{color:#8FA8E0;font-size:16px;text-align:center}
 .encours button{height:56px;min-width:46px;border:0;border-radius:16px;background:#fff;color:#0A1253;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}
-.encours .prec{background:var(--card);color:#fff;padding:0}
 .encours svg{width:22px;height:22px;flex:none}
-.encours .suiv{flex-direction:column;gap:3px;padding:0 8px;font-size:13px;line-height:1}
+/* DÉBUT et SUIVANT, côte à côte, toujours à la même place à droite */
+.encours button{flex:none;flex-direction:column;gap:3px;width:76px;padding:0;font-size:14px;line-height:1}
 .encours .suiv svg{order:-1}
-/* STOP : toujours à la même place, tout à droite, sous le pouce */
-.encours .stop{background:#D7263D;color:#fff;padding:0 14px;font-size:22px;min-width:96px}
+.encours .absent{visibility:hidden}
 .encours .eligne{display:flex;align-items:baseline;gap:7px}
 .encours small{flex:1;min-width:0}
 .temps{flex:none;font-size:20px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;color:#7FCBFB}
