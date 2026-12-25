@@ -1,4 +1,4 @@
-/* Kraken Musique : deuxième application. Une seule page de 26 boutons, couleurs du logo Kraken.
+/* Kraken Musique : deuxième application. Une seule page de 28 boutons, couleurs du logo Kraken.
    Base : style de « Musique du match » (maquette validée), adapté.
    Police : Barlow Condensed, embarquée dans polices/ (aucun appel à Internet). */
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(polices/BarlowCondensed-700.woff2) format("woff2")}
@@ -105,15 +105,63 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 .diag{margin:0;padding:10px 12px;border-radius:12px;background:#EEF3FB;color:#0A1E5E;font:500 13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .export{width:100%;border:2px solid #C5D3E6;border-radius:12px;padding:8px;font:500 12px/1.4 ui-monospace,Menlo,monospace;color:#0A1E5E;user-select:text;-webkit-user-select:text}
 .reglages{display:grid;gap:8px}
-.reg{display:grid;grid-template-columns:48px 1fr;gap:6px 10px;align-items:center;padding:8px;border:1px solid #C5D3E6;border-radius:14px}
-.reg .ecoute{grid-row:span 2;align-self:start;padding:0;font-size:18px}
-.reg .rnom{grid-column:2;min-width:0}
-.reg .rnom b{display:block;font-size:15px}
+.carte{display:grid;gap:8px;padding:10px;border:1px solid #C5D3E6;border-left:8px solid var(--tc);border-radius:14px}
+.ctete{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
+.sheet .ctete button{min-height:44px;font-size:13px;padding:0 10px;border-width:1px}
+.sheet .ctete button[aria-pressed=true]{background:#0A1E5E;color:#fff}
+.reg{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding-top:8px;border-top:1px solid #E1E9F4}
+.reg .ecoute{padding:0;font-size:18px}
+.sheet .reg .det{font-size:13px;padding:0 10px}
+.reg .rnom{min-width:0}
+.reg .rnom b{display:block;font-size:15px;overflow-wrap:anywhere}
 .reg .rnom small{display:block;font-size:12px;font-weight:500;color:#4A5A85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.reg .rval{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#4A5A85}
-.reg .pm{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.reg .rval,.reg .aide,.reg .ici,.reg .actions{grid-column:1/-1}
+.reg .rval{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#4A5A85}
+.reg .titre-un{flex:1;min-width:0;min-height:44px;font:600 16px ui-rounded,system-ui,sans-serif;color:#0A1E5E;border:1px solid #8CA0C6;border-radius:10px;padding:0 10px;user-select:text;-webkit-user-select:text}
+.reg .position{flex:1;min-width:0;height:44px;accent-color:#F26419}
+.sheet .reg .ici{background:#0A1E5E;color:#fff}
+.reg .actions{display:flex;flex-wrap:wrap;gap:8px}
+.sheet .reg .actions button{flex:1 1 40%;font-size:14px}
+.reg .pm{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
 .reg .pm b{min-width:52px;text-align:center;color:#0A1E5E;font-size:15px}
-.reg .pm button{min-height:40px;min-width:44px;padding:0;font-size:20px}
+.reg .pm button{min-height:44px;min-width:44px;padding:0;font-size:18px}
+.sheet .plus{border-style:dashed;border-width:1px;font-size:14px}
+
+/* ce qui joue + SUIVANT : juste au-dessus du volume, hauteur fixe pour que les boutons ne bougent jamais */
+.encours{flex:none;height:52px;display:flex;align-items:center;gap:8px}
+.encours .etxt{flex:1;min-width:0;padding:0 6px}
+.encours b{display:block;font-size:20px;font-weight:800;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.encours small{display:block;font-size:14px;color:#B7CCF7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.encours.vide b{color:#8FA8E0;font-size:16px;text-align:center}
+.encours button{height:52px;min-width:52px;border:0;border-radius:16px;background:#fff;color:#0A1253;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}
+.encours .prec{background:var(--card);color:#fff;padding:0}
+.encours svg{width:22px;height:22px;flex:none}
+
+/* accueil : second bouton, plus discret */
+.pick.petit{min-height:64px;flex-basis:72px;padding:8px 18px;box-shadow:0 0 0 2px #7FCBFB;border-radius:22px}
+.pick.petit b{font-size:22px}
+.pick.petit svg{width:32px;height:32px}
+
+/* écoute globale */
+.tout{position:absolute;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+  padding:max(12px,env(safe-area-inset-top,0px)) 12px max(14px,env(safe-area-inset-bottom,0px))}
+.thaut{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.thaut b{display:block;font-size:26px;font-weight:800}
+.thaut small{font-size:15px;color:#B7CCF7}
+.tfermer{min-height:44px;padding:0 16px;border:2px solid #B7CCF7;border-radius:12px;background:transparent;font-weight:800;font-size:16px}
+.tliste{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:4px}
+.tliste button{flex:none;display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 12px;border:0;border-left:6px solid var(--tb);border-radius:10px;background:#122A78;text-align:left}
+.tliste i{font-style:normal;min-width:20px;color:#B7CCF7}
+.tliste span{flex:1;min-width:0}
+.tliste b{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tliste small{font-size:13px;color:var(--tb)}
+.tliste em{font-style:normal;font-size:15px;color:#B7CCF7;font-variant-numeric:tabular-nums}
+.tliste .la{background:#fff;color:#0A1253}
+.tliste .la small,.tliste .la i,.tliste .la em{color:#0A1253}
+.tbas{display:flex;justify-content:center;gap:16px}
+.tbas button{width:76px;height:64px;border:0;border-radius:20px;background:var(--card);display:grid;place-items:center}
+.tbas .tpause{width:110px;background:var(--orange)}
+.tbas svg{width:30px;height:30px}
 
 @media (prefers-reduced-motion:reduce){
   .eq i,.wiggle,.stile.on{animation:none!important}
@@ -121,3 +169,4 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 
 /* petit écran : le gris suffit à dire « vide », le mot gênerait le dessin */
 @container (max-height:720px){.snote{display:none}}
+@container (max-height:720px){.encours,.encours button{height:44px}.svol{height:52px}.svol svg{width:28px;height:28px}.stile .picto{width:18px;height:18px}.stile[data-id=attaque] .picto,.stile[data-id=defense] .picto{width:24px;height:24px}}

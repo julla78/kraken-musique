@@ -26,6 +26,13 @@
 
   <main class="simple"></main>
 
+  <!-- ce qui joue, et le passage d'un morceau à l'autre quand le bouton en contient plusieurs -->
+  <div class="encours vide">
+    <button class="prec" aria-label="Morceau précédent" hidden></button>
+    <div class="etxt" role="status" aria-live="polite"><b></b><small></small></div>
+    <button class="suiv" aria-label="Morceau suivant" hidden><span>SUIVANT</span></button>
+  </div>
+
   <footer class="svol">
     <span class="vbas"></span>
     <div class="strack" role="slider" tabindex="0" aria-label="Volume, glisser le doigt" aria-valuemin="1" aria-valuemax="6"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -42,7 +49,15 @@
       <input class="cache fichiers-sons" type="file" multiple accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a">
       <span class="impico"></span><span><b>AJOUTER LES SONS</b><small>CHOISIR TOUS LES MP3 D’UN COUP</small></span>
     </label>
+    <button class="pick petit ecouter-tout" hidden><span class="toutico"></span><span><b>TOUT ÉCOUTER</b><small>TOUS LES MORCEAUX À LA SUITE, POUR CHEZ SOI</small></span></button>
     <p class="msg" role="status" aria-live="polite"></p>
+  </div>
+
+  <!-- écoute globale -->
+  <div class="tout" hidden role="dialog" aria-label="Tout écouter">
+    <div class="thaut"><span><b>TOUT ÉCOUTER</b><small class="ttotal"></small></span><button class="tfermer">Fermer</button></div>
+    <div class="tliste"></div>
+    <div class="tbas"><button class="tprec" aria-label="Précédent"></button><button class="tpause" aria-label="Pause"></button><button class="tsuiv" aria-label="Suivant"></button></div>
   </div>
 
   <!-- panneau adulte : appui long sur le cadenas -->
@@ -53,11 +68,11 @@
     <h4>Ajouter ou remplacer des sons</h4>
     <div class="line"><span>Choisir plusieurs mp3 d’un coup (reconnus par leur nom)</span>
       <label class="bouton"><input class="cache fichiers-sons" type="file" multiple accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a">Ajouter</label></div>
-    <p class="aide">Chaque fichier va sur le bouton qui porte son nom (liste dans le guide). Un son déjà présent est remplacé. Sur une ligne ci-dessous, « Fichier » met n’importe quel mp3 sur ce bouton.</p>
+    <p class="aide">Chaque fichier va sur le bouton qui porte son nom (liste dans le guide). Pour tes propres morceaux, inutile de les renommer : touche « Ajouter un morceau » ou « Remplacer » dans la liste.</p>
     <p class="resultat aide" role="status" aria-live="polite"></p>
 
-    <h4>Chaque son</h4>
-    <p class="aide">▶ pour écouter. Le départ saute le début du fichier ; le niveau monte ou baisse ce son par rapport aux autres. Ces réglages restent sur cet appareil.</p>
+    <h4>La liste des morceaux</h4>
+    <p class="aide">▶ pour écouter, « Régler » pour changer le titre, le départ, le niveau, l’ordre ou le fichier. À l’ajout, l’appli saute le silence du début et égalise le volume. Tout reste sur cet appareil.</p>
     <input class="cache fichier-un" type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a">
     <div class="reglages"></div>
 
