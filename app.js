@@ -7,7 +7,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.3.1";
+var VERSION_APP="kraken-1.4";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -63,7 +63,7 @@ var PREVU={
   "tm-kraken-1":["Get Ready for This"], "tm-kraken-2":["We Will Rock You"], "tm-kraken-3":["Jump Around"], "tm-kraken-4":["Pump Up the Jam"], "tm-kraken-5":["Titanium"],
   "tm-adversaire-1":["Thunderstruck"], "tm-adversaire-2":["Song 2"], "tm-adversaire-3":["Jump (Kris Kross)"], "tm-adversaire-4":["My House"], "tm-adversaire-5":["Sandstorm"],
   "orgue":["Hockey Charge (orgue)"], "hey":["The Hey Song"],
-  "victoire":["We Are the Champions","All I Do Is Win (refrain)"], "defaite":["I Gotta Feeling","Closing Time"],
+  "victoire":["We Are the Champions","All I Do Is Win"], "defaite":["I Gotta Feeling","Closing Time"],
   "sortie-public":["Uptown Funk","Feel So Close","Don't Stop Believin'"],
   "attaque":["Charge"], "defense":["Defense"], "lets-go":["Let's Go"], "cinq-fautes":["Hit the Road Jack"]
 };
@@ -105,6 +105,7 @@ var ICON={
   lire:svg(64,'<path d="M18 10 54 32 18 54z" fill="currentColor" stroke="none"/>'),
   pause:svg(64,PICTO.pause),
   suiv:svg(64,'<path d="M10 12 40 32 10 52z" fill="currentColor" stroke="none"/><path d="M49 13v38" stroke-width="8"/>'),
+  stop:svg(64,'<rect x="12" y="12" width="40" height="40" rx="6" fill="currentColor" stroke="none"/>'),
   prec:svg(64,'<path d="M54 12 24 32 54 52z" fill="currentColor" stroke="none"/><path d="M15 13v38" stroke-width="8"/>'),
   imp:svg(64,'<path d="M32 8v30" stroke-width="6"/><path d="M19 27 32 40 45 27" stroke-width="6"/><path d="M10 46v8h44v-8" stroke-width="6"/>')
 };
@@ -407,9 +408,16 @@ function render(){
   $(".encours b").textContent=a?a.pistes[a.idx].titre:"Touche un bouton";
   $(".encours small").textContent=!a?"":n>1?(a.idx+1)+" / "+n+" · puis "+(a.idx+1<n?a.pistes[a.idx+1].titre:boucle(a)?a.pistes[0].titre:"fin"):boucle(a)?"Recommence tout seul":"S'arrête à la fin";
   $(".prec").hidden=$(".suiv").hidden=n<2;
+  $(".stop").hidden=!a; temps();
   Array.prototype.forEach.call(track.children,function(i,k){i.classList.toggle("f",k<S.vol);});
   track.setAttribute("aria-valuenow",S.vol);
 }
+/* temps écoulé, compté depuis le début du fichier : c'est la même valeur que le « départ » des réglages */
+function temps(){
+  var a=S.active, t=$(".temps"), s=a?Math.floor(Lecteur.els[a.id].currentTime):0, v=a?Math.floor(s/60)+":"+(s%60<10?"0":"")+s%60:"";
+  if(t.textContent!==v)t.textContent=v;
+}
+setInterval(function(){if(S.active)temps();},200);
 function wiggle(el){el.classList.remove("wiggle");void el.offsetWidth;el.classList.add("wiggle");}
 function quiet(){S.active=null;Lecteur.halt();}
 
@@ -423,7 +431,7 @@ function play(x,el){
   if(!pret(x)){if(el)wiggle(el);return;}
   if(S.active===x){
     if(Date.now()-partiA<500)return;              // double appui involontaire
-    quiet();render();return;
+    lancer(x,x.idx);partiA=Date.now();return;     // retoucher le bouton : le morceau en cours repart à son début
   }
   if(!lancer(x,0)){if(el)wiggle(el);return;}
   partiA=Date.now();
@@ -433,6 +441,7 @@ function sauter(d){                                 // morceau suivant ou préc�
   lancer(x,(x.idx+d+x.pistes.length)%x.pistes.length);
 }
 $(".suiv").addEventListener("click",function(){sauter(1);});
+$(".stop").addEventListener("click",function(){quiet();render();if(!sheet.hidden)dessinerReglages();});
 $(".prec").addEventListener("click",function(){sauter(-1);});
 Lecteur.onFin=function(x){
   if(S.active!==x)return;
@@ -651,20 +660,20 @@ $(".effacer").addEventListener("click",function(){
   quiet();
   Promise.all([Stock.vider("sons"),Stock.vider("meta")]).then(function(){location.reload();},function(e){b.textContent="Échec : "+e.message;});
 });
-function openSheet(){adult.classList.remove("holding");sheet.hidden=false;effacerT=0;$(".effacer").textContent="Effacer";$(".resultat").textContent="";ouvert="";dessinerReglages();diag();diagT=setInterval(diag,500);$(".close").focus();}
+function openSheet(){adult.classList.remove("holding");sheet.hidden=false;effacerT=0;$(".effacer").textContent="Effacer";$(".resultat").textContent="";ouvert="";dessinerReglages();diag();diagT=setInterval(diag,500);$(".sheet .box").scrollTop=0;$(".close").focus();}
 function cancel(){clearTimeout(holdT);adult.classList.remove("holding");}
 adult.innerHTML=ICON.lock;
 adult.addEventListener("pointerdown",function(){adult.classList.add("holding");holdT=setTimeout(openSheet,1200);});
 ["pointerup","pointerleave","pointercancel"].forEach(function(e){adult.addEventListener(e,cancel);});
 adult.addEventListener("click",function(e){if(e.detail===0)openSheet();});
 phone.addEventListener("contextmenu",function(e){e.preventDefault();});
-$(".close").addEventListener("click",function(){sheet.hidden=true;clearInterval(diagT);});
+$$(".close").forEach(function(b){b.addEventListener("click",function(){sheet.hidden=true;clearInterval(diagT);});});
 
 /* ---------- démarrage ---------- */
 $(".vbas").innerHTML=svg(64,SPK);
 $(".vhaut").innerHTML=svg(64,SPK+'<path d="M40 22q8 10 0 20M48 14q14 18 0 36" stroke-width="5"/>');
 $(".goico").innerHTML=ICON.go; $(".toutico").innerHTML=ICON.lire;
-$$(".suiv,.tsuiv").forEach(function(b){b.insertAdjacentHTML("beforeend",ICON.suiv);}); $$(".prec,.tprec").forEach(function(b){b.innerHTML=ICON.prec;}); $(".impico").innerHTML=ICON.imp;
+$$(".suiv,.tsuiv").forEach(function(b){b.insertAdjacentHTML("beforeend",ICON.suiv);}); $$(".prec,.tprec").forEach(function(b){b.innerHTML=ICON.prec;}); $(".impico").innerHTML=ICON.imp; $(".stop").insertAdjacentHTML("afterbegin",ICON.stop);
 lirePrefs(); dessiner(); render(); accueil("");
 
 /* Première ouverture après la version 1.2 : chaque son déjà présent devient le premier morceau de son bouton,
@@ -697,7 +706,10 @@ var demarrage=Stock.ouvrir().then(function(){
 }).then(function(m){
   BOUCLES=m[2]||{};
   if(!m[0]) return reprendre(m[1]||{});
-  BOUTONS.forEach(function(x){x.pistes=m[0][x.id]||[];});
+  BOUTONS.forEach(function(x){
+    x.pistes=m[0][x.id]||[];
+    x.pistes.forEach(function(p){if(p.duree>60)p.titre=p.titre.replace(/ \(refrain\)$/,"");});   // morceaux entiers depuis les sons v3
+  });
 }).then(function(){
   return Promise.all(BOUTONS.map(function(x){
     return Promise.all(x.pistes.map(function(p){

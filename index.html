@@ -29,8 +29,9 @@
   <!-- ce qui joue, et le passage d'un morceau à l'autre quand le bouton en contient plusieurs -->
   <div class="encours vide">
     <button class="prec" aria-label="Morceau précédent" hidden></button>
-    <div class="etxt" role="status" aria-live="polite"><b></b><small></small></div>
+    <div class="etxt"><b role="status" aria-live="polite"></b><span class="eligne"><span class="temps" aria-hidden="true"></span><small></small></span></div>
     <button class="suiv" aria-label="Morceau suivant" hidden><span>SUIVANT</span></button>
+    <button class="stop" aria-label="Arrêter la musique" hidden><span>STOP</span></button>
   </div>
 
   <footer class="svol">
@@ -62,7 +63,7 @@
 
   <!-- panneau adulte : appui long sur le cadenas -->
   <div class="sheet" hidden role="dialog" aria-label="Réglages adulte"><div class="box">
-    <h3>RÉGLAGES ADULTE</h3>
+    <div class="shaut"><h3>RÉGLAGES ADULTE</h3><button class="close">Fermer</button></div>
     <pre class="diag" aria-label="État"></pre>
 
     <h4>Ajouter ou remplacer des sons</h4>
