@@ -8,7 +8,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.4.3";
+var VERSION_APP="kraken-1.4.4";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -405,7 +405,7 @@ var Lecteur={
     if(this.enCours&&this.enCours.uid===p.uid) return this.enCours.promesse;
     var e={uid:p.uid};
     e.promesse=Stock.lire("sons",p.uid).then(function(v){
-      var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext, c=self.deco=self.deco||new OC(2,1,FREQ);
+      var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext, c=self.rebelles[p.uid]&&self.ctx&&self.ctx.state!=="closed"?self.ctx:self.deco=self.deco||new OC(2,1,FREQ);   // au deuxième essai, un autre décodeur
       return new Promise(function(ok,ko){
         if(!v||!v.donnees){ko(new Error("fichier absent de l'appareil"));return;}
         var h=setTimeout(function(){self.deco=null; ko(new Error("trop long"));},12000);
@@ -467,7 +467,8 @@ var Lecteur={
       },600);
       return true;
     }
-    this.entier(x,piste,j,function(a){self.suite(x,a,self.depuis,self.ctx.currentTime+0.01);});
+    this.parBalise(x,piste);                                  // pas encore préparé : la balise part tout de suite, le morceau décodé prendra le relais
+    this.minuteur=setTimeout(function(){self.entier(x,piste,j,function(){});},1200);
     return true;
   },
   entier:function(x,p,j,fn){
