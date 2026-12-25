@@ -8,7 +8,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.4.2";
+var VERSION_APP="kraken-1.4.3";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -119,18 +119,30 @@ var Stock={
       if(!window.indexedDB){ko(new Error("Ce navigateur ne peut pas garder les sons (navigation privée ?)."));return;}
       var r=indexedDB.open(BASE,1);
       r.onupgradeneeded=function(){var d=r.result; d.createObjectStore("sons"); d.createObjectStore("meta");};
-      r.onsuccess=function(){self.db=r.result;ok();};
+      r.onsuccess=function(){var d=self.db=r.result; d.onclose=function(){if(self.db===d)self.db=null;}; ok();};
       r.onerror=function(){ko(r.error||new Error("Stockage refusé par le navigateur."));};
     });
   },
-  op:function(m,mode,fn){
-    var db=this.db;
-    return new Promise(function(ok,ko){
-      var t=db.transaction(m,mode), q=fn(t.objectStore(m));
-      t.oncomplete=function(){ok(q?q.result:undefined);};
-      t.onerror=t.onabort=function(){ko(t.error||new Error("Écriture impossible : la place manque peut-être sur l'appareil."));};
+  /* iOS peut couper le stockage en cours de route (mise en veille, mémoire) : on le rouvre et on recommence, deux fois */
+  op:function(m,mode,fn,essai){
+    var self=this; essai=essai||0;
+    return (this.db?Promise.resolve():this.ouvrir()).then(function(){return self.passe(m,mode,fn,essai<2?8000:30000);}).catch(function(e){
+      if(essai>=2||(e&&e.name==="QuotaExceededError")) throw e;
+      Lecteur.noter("Stockage relancé : "+((e&&(e.message||e.name))||e));
+      try{self.db.close();}catch(_){} self.db=null;
+      return self.op(m,mode,fn,essai+1);
     });
   },
+  passe:function(m,mode,fn,delai){
+    var db=this.db;
+    return new Promise(function(ok,ko){
+      var h=setTimeout(function(){ko(new Error("stockage sans réponse"));},delai);
+      var t=db.transaction(m,mode), q=fn(t.objectStore(m));
+      t.oncomplete=function(){clearTimeout(h);ok(q?q.result:undefined);};
+      t.onerror=t.onabort=function(){clearTimeout(h);ko(t.error||new Error("Écriture impossible : la place manque peut-être sur l'appareil."));};
+    });
+  },
+  present:function(m,c){return this.op(m,"readonly",function(s){return s.count(c);});},
   lire:function(m,c){return this.op(m,"readonly",function(s){return s.get(c);});},
   ecrire:function(m,c,v){return this.op(m,"readwrite",function(s){return s.put(v,c);});},
   effacer:function(m,c){return this.op(m,"readwrite",function(s){return s.delete(c);});},
@@ -199,8 +211,9 @@ function filtresK(sr){                // pondération K de la norme ITU-R BS.177
 function mesurer(buf){
   var AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   if(!AC||buf.byteLength>LOURD) return Promise.resolve(null);
-  var c; try{c=new AC(1,1,22050);}catch(_){c=new AC(1,1,44100);}
+  var c=mesurer.ctx; if(!c){try{c=new AC(1,1,22050);}catch(_){c=new AC(1,1,44100);} mesurer.ctx=c;}      // gardé : un contexte oublié trop tôt ne répond jamais
   return new Promise(function(ok,ko){
+    setTimeout(function(){ko(new Error("mesure trop longue"));},15000);
     var p=c.decodeAudioData(buf.slice(0),ok,ko); if(p&&p.catch)p.catch(ko);
   }).then(function(a){
     var sr=a.sampleRate, n=a.length, pas=Math.round(sr*0.02), bloc=Math.round(sr*0.4), nb=Math.floor(n/bloc);
@@ -259,7 +272,7 @@ function garder(x,f,place){
         });
         x.pistes=l;
         return sauver().then(function(){
-          Lecteur.adresse(p,lu); Lecteur.charger(x);
+          Lecteur.charger(x);
           return Promise.all(avant.filter(function(q){return l.indexOf(q)<0;}).map(function(q){Lecteur.oublier(q);return Stock.effacer("sons",q.uid);}));
         },function(e){x.pistes=avant; throw e;});
       });
@@ -293,30 +306,97 @@ function durable(){if(navigator.storage&&navigator.storage.persist) navigator.st
    Un seul morceau entier est gardé en mémoire à la fois. Un très gros fichier (vieux mix) passe par une balise. ---------- */
 var TETE=6, RACCORD=0.03, FREQ=44100;
 var Lecteur={
-  ctx:null, gain:null, mode:"pas encore ouvert", urls:{}, tetes:{}, plein:null, enCours:null, balise:null, rebelles:{},
+  ctx:null, gain:null, mode:"pas encore ouvert", urls:{}, recents:[], tetes:{}, plein:null, enCours:null, balise:null, rebelles:{},
   courant:null, piste:null, jeton:0, sources:[], minuteur:0, depuis:0, t0:null, base:0, niveau:1,
-  erreur:"", onFin:null, onErreur:null,
+  erreur:"", onFin:null, onErreur:null, onMuet:null, lanceA:0, deco:null,
+  /* L'iPhone coupe parfois la sortie son (veille, appel, Siri, autre appli, Bluetooth) sans la rendre : le contexte
+     audio reste alors muet, même s'il se dit en marche. On le remplace à l'appui suivant, dans le geste du doigt. */
+  journal:[], essaisB:0, rates:0, finTete:0, vuB:-1, vuBA:0,
+  noter:function(t){var d=new Date(); this.erreur=t; this.journal.push(("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)+" "+t); if(this.journal.length>6)this.journal.shift();},
+  aRefaire:false, neA:0, echecs:0, coups:0, muet:null, vu:-1, vuA:0,
   ouvrir:function(){
-    if(!this.ctx && this.mode!=="balise audio"){
+    try{if(navigator.audioSession&&navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}catch(_){}   // joue même en silencieux
+    this.reveiller();
+    if(this.ctx&&(this.aRefaire||(this.ctx.state!=="running"&&Date.now()-this.neA>1500))) this.fermer();   // resume() ne suffit pas toujours
+    this.aRefaire=false;
+    if(!this.ctx&&this.echecs<3){
       var AC=window.AudioContext||window.webkitAudioContext;
       if(!AC){this.mode="balise audio";}
       else try{
-        if(navigator.audioSession){try{navigator.audioSession.type="playback";}catch(_){}}   // joue même si l'iPhone est en silencieux
         this.ctx=new AC(); this.gain=this.ctx.createGain(); this.gain.connect(this.ctx.destination);
-        this.mode="Web Audio (GainNode)";
+        this.mode="Web Audio (GainNode)"; this.vu=-1; this.neA=Date.now();
       }catch(e){this.ctx=null;this.mode="balise audio";this.erreur="AudioContext : "+e.message;}
     }
-    if(this.ctx&&this.ctx.state!=="running"){var p=this.ctx.resume(); if(p&&p.catch)p.catch(function(){});}
+    if(this.ctx&&this.ctx.state!=="running"){try{var p=this.ctx.resume(); if(p&&p.catch)p.catch(function(){});}catch(_){}}
   },
-  adresse:function(p,v){this.urls[p.uid]=URL.createObjectURL(new Blob([v.donnees],{type:v.type}));},
+  fermer:function(){
+    var c=this.ctx; this.taire(); this.ctx=this.gain=null;
+    if(c)try{var p=c.close(); if(p&&p.catch)p.catch(function(){});}catch(_){}
+  },
+  /* une balise qui joue du silence : sans elle, un iPhone en mode silencieux peut couper tout le son de l'appli */
+  reveiller:function(){
+    if(!this.muet){
+      var n=4000, o=new DataView(new ArrayBuffer(44+n)), mot=function(i,t){for(var k=0;k<t.length;k++)o.setUint8(i+k,t.charCodeAt(k));};
+      mot(0,"RIFF"); o.setUint32(4,36+n,true); mot(8,"WAVEfmt "); o.setUint32(16,16,true); o.setUint16(20,1,true); o.setUint16(22,1,true);
+      o.setUint32(24,8000,true); o.setUint32(28,8000,true); o.setUint16(32,1,true); o.setUint16(34,8,true); mot(36,"data"); o.setUint32(40,n,true);
+      for(var i=0;i<n;i++)o.setUint8(44+i,128);
+      this.muet=new Audio(URL.createObjectURL(new Blob([o.buffer],{type:"audio/wav"}))); this.muet.loop=true;
+    }
+    if(!this.balise){this.balise=new Audio(this.muet.src); this.balise.preload="auto"; try{var q=this.balise.play(); if(q&&q.catch)q.catch(function(){});}catch(_){}}
+    if(this.muet.paused)try{var p=this.muet.play(); if(p&&p.catch)p.catch(function(){});}catch(_){}
+  },
+  /* appelé cinq fois par seconde : l'horloge du contexte n'avance que si le son sort vraiment */
+  surveiller:function(){
+    var t=Date.now(), c=this.ctx, x=this.courant&&son(this.courant), p=this.piste;
+    if(document.hidden){this.vu=-1;return;}
+    if(x&&p&&this.t0===null){                                 // on attend le décodage : au-delà de 6 s, on passe par la balise
+      if(t-this.lanceA>1200){this.noter("« "+p.titre+" » : pas encore préparé, lecture simple"); this.essaisB=0; this.parBalise(x,p);}
+      this.vuA=t; return;
+    }
+    if(x&&p&&this.t0==="balise"){                             // la balise n'avance pas : on relance le fichier à son début, puis on prévient
+      var el=this.balise, ct=el.currentTime;
+      if(ct!==this.vuB){this.vuB=ct; if(t>this.vuBA)this.vuBA=t; return;}
+      if(t-this.vuBA<1200) return;
+      this.essaisB++; this.noter("« "+p.titre+" » bloqué, essai "+this.essaisB);
+      if(this.essaisB>1){this.aRefaire=true; if(this.onMuet)this.onMuet(x);return;}
+      el.removeAttribute("src"); el.load(); this.parBalise(x,p); return;
+    }
+    if(x&&p&&this.finTete&&this.pos()>this.finTete-0.45){      // la suite n'est pas décodée à temps : la balise enchaîne
+      this.depuis=this.finTete-0.35; this.finTete=0; this.noter("« "+p.titre+" » : suite pas encore prête"); this.taire(); this.parBalise(x,p); return;
+    }
+    if(!c) return;
+    if(c.currentTime!==this.vu){this.vu=c.currentTime;this.vuA=t;if(x&&this.t0!==null&&t-this.lanceA>1000)this.echecs=this.coups=0;return;}
+    if(t-this.vuA<500) return;
+    if(!x){if(c.state==="running")this.aRefaire=true;return;}  // rien ne joue : on changera de contexte au prochain appui
+    this.vuA=t; this.echecs++;
+    this.noter("Son coupé par l'appareil ("+c.state+"), essai "+this.echecs);
+    if(this.echecs<=1){                                        // on recommence au même endroit avec un contexte neuf
+      var ou=this.pos(); this.aRefaire=true; this.play(x,x.idx,S.vol,Math.abs(ou-p.debut)<0.3?undefined:ou);
+    }else{                                                     // la balise simple prend la suite ; on retentera la barre orange à l'appui suivant
+      this.coups++; this.echecs=this.coups>1?3:0; this.aRefaire=true;
+      this.depuis=Math.max(p.debut,this.pos()); this.taire(); this.essaisB=0; this.parBalise(x,p);
+    }
+  },
+  /* le fichier n'est chargé que s'il faut : garder les 38 en mémoire (180 Mo) met l'iPhone en difficulté */
+  adresse:function(p){
+    var self=this; if(this.urls[p.uid]) return Promise.resolve(this.urls[p.uid]);
+    return Stock.lire("sons",p.uid).then(function(v){
+      if(!v||!v.donnees) throw new Error("fichier absent de l'appareil");
+      if(!self.urls[p.uid]){
+        self.urls[p.uid]=URL.createObjectURL(new Blob([v.donnees],{type:v.type})); self.recents.push(p.uid);
+        if(self.recents.length>4){var u=self.recents.shift(); if(self.urls[u]){URL.revokeObjectURL(self.urls[u]); delete self.urls[u];}}
+      }
+      return self.urls[p.uid];
+    });
+  },
   oublier:function(p){
-    if(this.urls[p.uid]){URL.revokeObjectURL(this.urls[p.uid]); delete this.urls[p.uid];}
+    if(this.urls[p.uid]){URL.revokeObjectURL(this.urls[p.uid]); delete this.urls[p.uid]; this.recents=this.recents.filter(function(u){return u!==p.uid;});}
     delete this.tetes[p.uid]; if(this.plein&&this.plein.uid===p.uid)this.plein=null;
     Stock.effacer("meta","tete:"+p.uid).catch(function(){});
   },
   charger:function(x){if(this.courant===x.id)this.halt(); x.idx=0;},
   total:function(){var t=0; BOUTONS.forEach(function(x){x.pistes.forEach(function(p){t+=p.octets||0;});}); return t;},
-  enMemoire:function(p){return !!this.ctx&&!(p.octets>LOURD)&&!this.rebelles[p.uid];},
+  enMemoire:function(p){return !!this.ctx&&!(p.octets>LOURD)&&!(this.rebelles[p.uid]>1);},
 
   /* ----- préparation ----- */
   decoder:function(p){                                       // le morceau entier ; un seul décodage à la fois par morceau
@@ -325,8 +405,13 @@ var Lecteur={
     if(this.enCours&&this.enCours.uid===p.uid) return this.enCours.promesse;
     var e={uid:p.uid};
     e.promesse=Stock.lire("sons",p.uid).then(function(v){
-      var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext, c=new OC(2,1,FREQ);
-      return new Promise(function(ok,ko){var q=c.decodeAudioData(v.donnees,ok,ko); if(q&&q.catch)q.catch(ko);});
+      var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext, c=self.deco=self.deco||new OC(2,1,FREQ);
+      return new Promise(function(ok,ko){
+        if(!v||!v.donnees){ko(new Error("fichier absent de l'appareil"));return;}
+        var h=setTimeout(function(){self.deco=null; ko(new Error("trop long"));},12000);
+        function bon(a){clearTimeout(h);ok(a);} function non(e){clearTimeout(h);ko(e);}
+        var q=c.decodeAudioData(v.donnees,bon,non); if(q&&q.catch)q.catch(non);
+      });
     }).then(function(a){if(self.enCours===e)self.enCours=null; return a;},function(er){if(self.enCours===e)self.enCours=null; throw er||new Error("décodage impossible");});
     this.enCours=e;
     return e.promesse;
@@ -355,11 +440,12 @@ var Lecteur={
 
   /* ----- lecture ----- */
   play:function(x,i,cran,ou){                                // ou : endroit voulu, sinon le départ réglé
-    var piste=x.pistes[i]; if(!piste||!this.urls[piste.uid]) return false;
-    this.ouvrir(); this.couper();
+    var piste=x.pistes[i]; if(!piste) return false;
+    this.ouvrir(); this.couper(); this.lanceA=Date.now(); this.vuA=this.lanceA;
     this.courant=x.id; this.piste=piste; x.idx=i;
     this.base=GAINS[cran]; this.niveau=piste.niveau*piste.auto; this.regler(this.base*this.niveau,true);
     this.depuis=ou===undefined?piste.debut:ou; this.t0=null;
+    this.essaisB=this.rates=this.finTete=0;
     if(!this.enMemoire(piste)){this.parBalise(x,piste);return true;}
     var self=this, j=this.jeton, t=this.teteDe(piste), dep=this.depuis;
     if(this.plein&&this.plein.uid!==piste.uid) this.plein=null;         // on libère le précédent avant d'en décoder un autre
@@ -369,6 +455,7 @@ var Lecteur={
       var b=this.sonDeTete(t), n=this.source(b);
       n.s.start(this.t0);
       if(t.tout){n.s.onended=function(){if(self.jeton===j)self.finir(x);};return true;}
+      this.finTete=dep+b.duration;
       this.minuteur=setTimeout(function(){                    // morceau aussitôt changé ou arrêté : rien à décoder
         self.entier(x,piste,j,function(a){
           var quand=self.t0+b.duration-RACCORD, now=self.ctx.currentTime;
@@ -389,10 +476,14 @@ var Lecteur={
       if(self.jeton!==j) return;
       self.plein={uid:p.uid,son:a};
       if(!self.teteDe(p)) self.couperTete(p,a);
-      fn(a);
+      if(self.t0!=="balise"){fn(a);return;}
+      if(!self.ctx||self.ctx.state!=="running"||self.echecs) return;
+      var el=self.balise, de=el.currentTime>self.depuis?el.currentTime:self.depuis;
+      self.taire(); self.suite(x,a,de,self.ctx.currentTime+0.01);
     }).catch(function(e){
       if(self.jeton!==j) return;
-      self.rebelles[p.uid]=true; self.erreur="Décodage de « "+p.titre+" » : "+((e&&e.message)||e);
+      self.rebelles[p.uid]=(self.rebelles[p.uid]||0)+1; self.noter("Décodage de « "+p.titre+" » : "+((e&&e.message)||e));
+      if(self.t0==="balise") return;
       self.depuis=self.pos(); self.taire(); self.t0=null; self.parBalise(x,p);
     });
   },
@@ -401,6 +492,7 @@ var Lecteur={
     s.buffer=b; s.connect(g); g.connect(this.gain); this.sources.push(n); return n;
   },
   suite:function(x,a,de,quand,fondu){                         // le morceau entier, à partir de « de », à l'instant « quand »
+    this.finTete=0;
     var self=this, j=this.jeton, n=this.source(a), fin=Math.min(this.piste.fin||a.duration,a.duration);
     if(de>=fin) fin=a.duration;                               // curseur placé après la fin utile
     de=Math.max(0,Math.min(de,a.duration-0.05));
@@ -412,10 +504,6 @@ var Lecteur={
   finir:function(x){if(this.courant===x.id&&this.onFin)this.onFin(x);},
   parBalise:function(x,p){
     var self=this, j=this.jeton, el=this.balise, but=this.depuis, essais=0;
-    if(!el){
-      el=this.balise=new Audio(); el.preload="auto";
-      if(this.ctx)try{this.ctx.createMediaElementSource(el).connect(this.gain); el.branche=true;}catch(e){this.erreur="Branchement : "+e.message;}
-    }
     function viser(){if(but>0.05&&Math.abs(el.currentTime-but)>0.3&&essais<5){essais++;try{el.currentTime=but;}catch(_){}}}
     el.onloadedmetadata=viser;
     el.onended=function(){if(self.jeton===j)self.finir(x);};
@@ -424,15 +512,20 @@ var Lecteur={
       if(el.currentTime<but-0.5){viser();return;}
       if(p.fin&&but<p.fin&&el.currentTime>=p.fin)self.finir(x);
     };
-    if(el.src!==this.urls[p.uid]) el.src=this.urls[p.uid]; else if(el.readyState>=1)try{el.currentTime=but;}catch(_){}
     this.regler(this.base*this.niveau,true);
-    var q=el.play();
-    if(q&&q.catch)q.catch(function(e){
+    this.t0="balise"; this.vuB=-1; this.vuBA=Date.now()+(this.urls[p.uid]?700:4000);
+    function rate(e){
       if(self.jeton!==j||e.name==="AbortError") return;
-      self.erreur="Lecture "+x.id+" : "+e.name+" "+e.message;
-      if(self.onErreur)self.onErreur(x);
-    });
-    this.t0="balise";
+      self.noter("Lecture de « "+p.titre+" » : "+e.name+" "+e.message);
+      if(self.rates<6){self.rates++; setTimeout(function(){if(self.jeton===j&&self.t0==="balise"){el.removeAttribute("src");self.parBalise(x,p);}},60*self.rates);}
+      else if(self.onMuet)self.onMuet(x);
+    }
+    this.adresse(p).then(function(u){
+      if(self.jeton!==j) return;
+      if(el.src!==u) el.src=u; else if(el.readyState>=1)try{el.currentTime=but;}catch(_){}
+      self.vuBA=Date.now()+1500;
+      var q=el.play(); if(q&&q.catch)q.catch(rate);
+    }).catch(rate);
   },
   pos:function(){                                            // où en est le morceau, depuis le début du fichier
     if(!this.courant) return 0;
@@ -445,11 +538,11 @@ var Lecteur={
       p.cancelScheduledValues(t);
       if(net) p.setValueAtTime(g,t); else p.setTargetAtTime(g,t,0.03);
     }
-    if(this.balise&&!this.balise.branche){try{this.balise.volume=Math.min(1,g);}catch(_){}}
+    if(this.balise){try{this.balise.volume=Math.min(1,g);}catch(_){}}
   },
   volume:function(cran){this.base=GAINS[cran]; this.regler(this.base*this.niveau,false);},
   taire:function(){
-    this.sources.forEach(function(n){try{n.s.onended=null;n.s.stop();}catch(_){} n.s.disconnect(); n.g.disconnect();}); this.sources=[];
+    this.sources.forEach(function(n){try{n.s.onended=null;n.s.stop();}catch(_){} n.s.disconnect(); n.g.disconnect(); try{n.s.buffer=null;}catch(_){}}); this.sources=[];
     if(this.balise)try{this.balise.pause();}catch(_){}
   },
   couper:function(){this.jeton++; clearTimeout(this.minuteur); this.taire();},
@@ -464,15 +557,15 @@ var preparation=null;
 function preparer(){
   if(preparation) return preparation;
   function occupe(){return S.active||(Ecoute.ouverte&&!Ecoute.el.paused);}
-  function reste(){var l=[]; BOUTONS.forEach(function(x){x.pistes.forEach(function(p){if(p.mesure&&!(p.octets>LOURD)&&!Lecteur.rebelles[p.uid]&&!Lecteur.teteDe(p))l.push(p);});}); return l;}
+  function reste(){var l=[]; BOUTONS.forEach(function(x){x.pistes.forEach(function(p){if(p.mesure&&!(p.octets>LOURD)&&!(Lecteur.rebelles[p.uid]>1)&&!Lecteur.teteDe(p))l.push(p);});}); return l;}
   function pas(){
     var l=reste(); if(!l.length||!(window.OfflineAudioContext||window.webkitOfflineAudioContext)) return Promise.resolve();
-    var p=l[0];
-    return new Promise(function(ok){setTimeout(ok,occupe()?1500:150);}).then(function(){
+    var p=l.filter(function(q){return son("attaque").pistes.concat(son("defense").pistes).indexOf(q)>=0;})[0]||l[0];
+    return new Promise(function(ok){setTimeout(ok,occupe()?1500:300);}).then(function(){
       if(occupe()) return;
       $(".prepa").textContent="Préparation des sons : encore "+l.length;
-      return Lecteur.decoder(p).then(function(a){Lecteur.couperTete(p,a); if(!Lecteur.teteDe(p))Lecteur.rebelles[p.uid]=true;},
-        function(e){Lecteur.rebelles[p.uid]=true; Lecteur.erreur="Décodage de « "+p.titre+" » : "+((e&&e.message)||e);});
+      return Lecteur.decoder(p).then(function(a){Lecteur.couperTete(p,a); if(!Lecteur.teteDe(p))Lecteur.rebelles[p.uid]=2;},
+        function(e){Lecteur.rebelles[p.uid]=(Lecteur.rebelles[p.uid]||0)+1; Lecteur.noter("Préparation de « "+p.titre+" » : "+((e&&e.message)||e));});
     }).then(pas);
   }
   function fini(){$(".prepa").textContent=""; preparation=null;}
@@ -516,8 +609,8 @@ function render(){
     b.querySelector(".snote").textContent=!pret(x)?"VIDE":x.pistes.length>1?x.pistes.length+"♪":"";
   });
   var a=S.active, n=a?a.pistes.length:0;
-  $(".encours").classList.toggle("vide",!a);
-  $(".encours b").textContent=a?a.pistes[a.idx].titre:"Touche un bouton";
+  $(".encours").classList.toggle("vide",!a); $(".encours").classList.toggle("alerte",!a&&!!S.alerte);
+  $(".encours b").textContent=a?a.pistes[a.idx].titre:S.alerte||"Touche un bouton";
   $(".encours small").textContent=!a?"":n>1?(a.idx+1)+" / "+n+" · puis "+(a.idx+1<n?a.pistes[a.idx+1].titre:boucle(a)?a.pistes[0].titre:"fin"):boucle(a)?"Recommence tout seul":"S'arrête à la fin";
   $(".prec").hidden=$(".suiv").hidden=!a; $(".suiv").classList.toggle("absent",n<2);   // sa place reste, pour que DÉBUT ne bouge pas
   temps();
@@ -526,17 +619,23 @@ function render(){
 }
 /* temps écoulé, compté depuis le début du fichier : c'est la même valeur que le « départ » des réglages */
 function temps(){
-  var a=S.active, t=$(".temps"), s=a?Math.floor(Lecteur.pos()):0, v=a?Math.floor(s/60)+":"+(s%60<10?"0":"")+s%60:"";
+  var a=S.active, t=$(".temps"), s=a?Math.floor(Lecteur.pos()):0, v=!a?"":Lecteur.t0===null&&Date.now()-Lecteur.lanceA>400?"…":Math.floor(s/60)+":"+(s%60<10?"0":"")+s%60;
   if(t.textContent!==v)t.textContent=v;
 }
-setInterval(function(){if(S.active)temps();},200);
+setInterval(function(){Lecteur.surveiller(); if(S.active)temps();},200);
+document.addEventListener("visibilitychange",function(){
+  Lecteur.vu=-1; Lecteur.vuA=Date.now()+300;
+  if(document.hidden){if(!S.active)Lecteur.aRefaire=true; if(Lecteur.muet)Lecteur.muet.pause(); return;}
+  Lecteur.echecs=Lecteur.coups=0;
+  if(S.active&&Lecteur.ctx&&Lecteur.ctx.state!=="running")Lecteur.ouvrir();          // reprend, ou la surveillance relance
+});
 function wiggle(el){el.classList.remove("wiggle");void el.offsetWidth;el.classList.add("wiggle");}
 function quiet(){S.active=null;Lecteur.halt();}
 
 function lancer(x,i){                               // joue le i-ème morceau du bouton
   Ecoute.fermer();
   if(!Lecteur.play(x,i,S.vol)) return false;
-  S.active=x; render(); if(!sheet.hidden)dessinerReglages();
+  S.active=x; S.alerte=""; render(); if(!sheet.hidden)dessinerReglages();
   return true;
 }
 function play(x,el){
@@ -560,7 +659,10 @@ Lecteur.onFin=function(x){
   else if(boucle(x)) lancer(x,0);
   else{quiet();render();if(!sheet.hidden)dessinerReglages();}
 };
-Lecteur.onErreur=function(x){if(S.active===x){quiet();render();if(!sheet.hidden)dessinerReglages();}};
+Lecteur.onMuet=function(x){                         // jamais un bouton qui brille sans son
+  if(S.active!==x)return;
+  quiet(); S.alerte="Pas de son : retouche le bouton"; render(); if(!sheet.hidden)dessinerReglages();
+};
 grille.addEventListener("click",function(e){var b=e.target.closest(".stile"); if(b)play(son(b.dataset.id),b);});
 
 /* barre de volume : six marches, jamais zéro */
@@ -608,12 +710,22 @@ var Ecoute={
     if(!this.ouverte)return;
     if(i>=this.liste.length){this.el.pause();this.i=0;this.poser();return;}      // fini : on s'arrête là
     this.i=Math.max(0,i); this.poser();
-    var p=this.el.play(); if(p&&p.catch)p.catch(function(e){if(e.name!=="AbortError")Lecteur.erreur="Tout écouter : "+e.message;});
+    this.jouer();
+  },
+  jouer:function(){
+    var self=this, i=this.i, c=this.liste[i];
+    function go(){var p=self.el.play(); if(p&&p.catch)p.catch(function(e){if(e.name!=="AbortError")Lecteur.noter("Tout écouter : "+e.message);});}
+    if(Lecteur.urls[c.p.uid]) go();
+    else{if(!this.el.src)go(); Lecteur.adresse(c.p).then(function(){if(self.ouverte&&self.i===i){self.placer();go();}},function(e){Lecteur.noter("Tout écouter : "+e.message);});}
+    var s=this.liste[i+1]; if(s)setTimeout(function(){if(self.ouverte&&self.i===i)Lecteur.adresse(s.p).catch(function(){});},3000);   // le suivant est prêt d'avance
+  },
+  placer:function(){
+    var c=this.liste[this.i], u=Lecteur.urls[c.p.uid]; if(!u) return;
+    if(this.el.src!==u)this.el.src=u; else this.el.currentTime=c.p.debut;
   },
   poser:function(){
-    var c=this.liste[this.i], u=Lecteur.urls[c.p.uid];
-    this.essais=0;
-    if(this.el.src!==u)this.el.src=u; else this.el.currentTime=c.p.debut;
+    var c=this.liste[this.i];
+    this.essais=0; this.placer();
     try{this.el.volume=Math.min(1,c.p.niveau*c.p.auto);}catch(_){}
     if("mediaSession" in navigator&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:c.p.titre,artist:nomBouton(c.x),album:"Kraken Musique"});
     this.dessiner();
@@ -697,7 +809,9 @@ function diag(){
     +"\nSans réseau : "+horsLigne
     +"\nVolume réglé par : "+Lecteur.mode+(Lecteur.ctx?" ("+Lecteur.ctx.state+")":"")
     +"\nEn lecture : "+(a?a.pistes[a.idx].titre+", "+ici.toFixed(1)+" s":"rien")
-    +"\nDernière erreur : "+(Lecteur.erreur||"aucune");
+    +"\nSons préparés : "+Object.keys(Lecteur.tetes).length+" / "+morceaux()
+    +(Lecteur.t0==="balise"?" · lecture simple":"")
+    +"\nIncidents : "+(Lecteur.journal.length?"\n"+Lecteur.journal.join("\n"):Lecteur.erreur||"aucun");
   var c=$(".position"); if(c&&a&&!c.matches(":active")){c.max=a.pistes[a.idx].duree||1;c.value=ici;$(".positxt").textContent=mmss(ici);}
 }
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -825,8 +939,8 @@ var demarrage=Stock.ouvrir().then(function(){
 }).then(function(){
   return Promise.all(BOUTONS.map(function(x){
     return Promise.all(x.pistes.map(function(p){
-      return Stock.lire("sons",p.uid).then(function(v){if(v&&v.donnees)Lecteur.adresse(p,v);return Stock.lire("meta","tete:"+p.uid);}).then(function(t){if(t)Lecteur.tetes[p.uid]=t;});
-    })).then(function(){x.pistes=x.pistes.filter(function(p){return Lecteur.urls[p.uid];}); Lecteur.charger(x);});
+      return Stock.present("sons",p.uid).then(function(n){p.la=n>0;return Stock.lire("meta","tete:"+p.uid);}).then(function(t){if(t)Lecteur.tetes[p.uid]=t;});
+    })).then(function(){x.pistes=x.pistes.filter(function(p){var la=p.la; delete p.la; return la;}); Lecteur.charger(x);});
   }));
 }).then(function(){
   render();
