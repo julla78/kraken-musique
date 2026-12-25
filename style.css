@@ -58,7 +58,11 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 @keyframes joue{50%{box-shadow:0 0 0 3px var(--tb),0 0 26px 6px var(--tb)}}
 /* son pas encore ajouté : la couleur de l'étape reste, en pâle */
 .stile.off{opacity:.42}
-.snote{font-size:10px;letter-spacing:.06em;line-height:1;position:absolute;top:5px;left:0;right:0;text-align:center;opacity:.8}
+/* nombre de morceaux, dans le coin, à côté du dessin et jamais dessus */
+.snote{font-size:12px;font-weight:800;line-height:1;position:absolute;top:8px;left:8px;color:var(--tb)}
+/* bouton vide : le mot VIDE prend la place du dessin */
+.stile.off .picto{display:none}
+.stile.off .snote{position:static;order:-1;font-size:13px;letter-spacing:.08em;color:#fff;padding:4px 0}
 .snote:empty{display:none}
 .wiggle{animation:wig .4s}
 @keyframes wig{20%{transform:translateX(-7px)}50%{transform:translateX(7px)}80%{transform:translateX(-4px)}}
@@ -167,6 +171,11 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
   .eq i,.wiggle,.stile.on{animation:none!important}
 }
 
-/* petit écran : le gris suffit à dire « vide », le mot gênerait le dessin */
-@container (max-height:720px){.snote{display:none}}
 @container (max-height:720px){.encours,.encours button{height:44px}.svol{height:52px}.svol svg{width:28px;height:28px}.stile .picto{width:18px;height:18px}.stile[data-id=attaque] .picto,.stile[data-id=defense] .picto{width:24px;height:24px}}
+
+/* iPhone, appli installée : iOS floute une bande sous la barre d'état. On descend le contenu dessous.
+   Sans encoche ni barre translucide, la valeur est 0 et rien ne bouge. */
+@media (display-mode:standalone){
+  .phone,.tout{padding-top:calc(max(10px,env(safe-area-inset-top,0px)) + min(32px,env(safe-area-inset-top,0px)))}
+  .sheet{padding-top:calc(env(safe-area-inset-top,0px) + min(32px,env(safe-area-inset-top,0px)))}
+}

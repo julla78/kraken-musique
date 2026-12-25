@@ -7,7 +7,7 @@
 (function(){
 "use strict";
 
-var VERSION_APP="kraken-1.3";
+var VERSION_APP="kraken-1.3.1";
 var BASE="kraken-musique";              // nom du stockage : distinct de la première application (même adresse github.io)
 var MAXV=6, MINV=1;
 var GAINS=[0,0.10,0.18,0.32,0.50,0.71,1.0];   // environ -20, -15, -10, -6, -3 et 0 dB
@@ -400,7 +400,7 @@ function render(){
     var x=son(b.dataset.id), on=S.active===x;
     b.classList.toggle("on",on); b.setAttribute("aria-pressed",on);
     b.classList.toggle("off",!pret(x));
-    b.querySelector(".snote").textContent=!pret(x)?"VIDE":x.pistes.length>1&&!on?x.pistes.length+" TITRES":"";
+    b.querySelector(".snote").textContent=!pret(x)?"VIDE":x.pistes.length>1?x.pistes.length+"♪":"";
   });
   var a=S.active, n=a?a.pistes.length:0;
   $(".encours").classList.toggle("vide",!a);
