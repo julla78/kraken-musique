@@ -95,6 +95,7 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 .pick b{display:block;font-size:clamp(26px,8.2cqw,34px);font-weight:800;line-height:1}
 .pick small{display:block;font-size:clamp(12px,3.6cqw,14px);font-weight:800;letter-spacing:.03em;margin-top:4px;color:#B7CCF7;font-family:ui-rounded,system-ui,sans-serif}
 .msg{margin:0 auto;max-width:520px;white-space:pre-line;min-height:44px;text-align:center;font:600 16px/1.35 ui-rounded,system-ui,sans-serif;letter-spacing:0;color:#B7CCF7;text-wrap:balance}
+.prepa{margin:0;min-height:20px;text-align:center;font:600 14px/1.4 ui-rounded,system-ui,sans-serif;letter-spacing:0;color:#7FCBFB}
 .msg.alerte{color:#FFD3BD}
 
 /* panneau adulte */
@@ -182,6 +183,24 @@ button:focus-visible,label:focus-within{outline:4px solid #fff;outline-offset:3p
 }
 
 @container (max-height:720px){.encours,.encours button{height:44px}.svol{height:52px}.svol svg{width:28px;height:28px}.stile .picto{width:18px;height:18px}.stile[data-id=attaque] .picto,.stile[data-id=defense] .picto{width:24px;height:24px}}
+
+/* iPad en paysage : dessins un peu plus petits, pour que la deuxième ligne de texte reste entière */
+@container (min-width:900px) and (max-height:900px){
+  .stile .picto,.stile.etroit .picto{width:3.2cqh;height:3.2cqh}
+  .stile.r3 .sname,.stile.r4 .sname{font-size:28px}
+  .stile[data-id=attaque] .picto,.stile[data-id=defense] .picto{width:4.6cqh;height:4.6cqh}
+}
+/* iPhone en paysage : dessins retirés, nom et précision sur une seule ligne */
+@container (max-height:480px){
+  .brand,.home{height:30px}.brand .logo{height:28px}.adult{height:30px}
+  .simple,.rang{gap:5px}
+  .stile,.stile.etroit{flex-direction:row;gap:8px;border-radius:12px;padding:0 6px 3px}
+  .stile .picto,.stile.etroit .picto,.stile[data-id=attaque] .picto,.stile[data-id=defense] .picto,.eq,.stile.on .eq{display:none}
+  .stile .sname,.stile.etroit .sname,.stile.r3 .sname,.stile.r4 .sname,.stile[data-id=attaque] .sname,.stile[data-id=defense] .sname{font-size:18px}
+  .spetit{font-size:11px}.snote{top:3px;left:6px;font-size:10px}
+  .encours,.encours button{height:38px}.encours button{flex-direction:row;width:96px}.encours b{font-size:16px}.temps{font-size:16px}
+  .svol{height:34px;border-radius:14px}
+}
 
 /* iPhone, appli installée : iOS floute une bande sous la barre d'état. On descend le contenu dessous.
    Sans encoche ni barre translucide, la valeur est 0 et rien ne bouge. */
